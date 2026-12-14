@@ -1,0 +1,10 @@
+# build trees
+**/source/out/
+**/source/build/
+output/
+# binaries built by CMake into the extension folder
+source/GMBreath_gml/extensions/GMBreath/*.pdb
+source/GMBreath_gml/extensions/GMBreath/*.lib
+source/GMBreath_gml/extensions/GMBreath/*.exp
+.DS_Store
+_work/

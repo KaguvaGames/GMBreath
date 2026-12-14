@@ -1,0 +1,7 @@
+{
+  "timeout": 900000,
+  "steps": [
+    {"click": [640, 300]},
+    {"until": "RESULT=", "timeout": 800000}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMBreath_Tools",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMBreath_Tools",
+  "parent":{"name":"GMBreath","path":"folders/GMBreath.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

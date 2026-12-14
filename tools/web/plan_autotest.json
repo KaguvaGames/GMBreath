@@ -1,0 +1,16 @@
+{
+  "timeout": 900000,
+  "steps": [
+    {"until": "shot tests ", "timeout": 600000},
+    {"shot": "tests"},
+    {"until": "shot blow ", "timeout": 120000},
+    {"shot": "blow"},
+    {"until": "shot clap ", "timeout": 120000},
+    {"shot": "clap"},
+    {"until": "shot sing ", "timeout": 120000},
+    {"shot": "sing"},
+    {"until": "shot hand ", "timeout": 120000},
+    {"shot": "hand"},
+    {"until": "RESULT=", "timeout": 60000}
+  ]
+}

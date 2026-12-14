@@ -1,0 +1,448 @@
+[gml_api]
+module GMBreath;
+
+// GMBreath: play with the microphone and nothing else. Blowing, clapping, singing vowels, and a hand that moves in front of the
+// device ("sonar") become states to read and events to react to.
+//
+// Flow: breath_request_permission(callback) -> breath_start(options, callback) -> breath_calibrate(2) while the room is as it will
+// be -> read breath_axis / breath_get_* each step, or react to the events. breath_shutdown() runs by itself at the end.
+//
+// Everything is worked out on the device, on a thread of its own (HTML5: on the page's). No sound is kept, written or sent.
+//
+// Functions that can fail return a BreathError (Ok = 0); breath_last_error() explains it. Reading without a running microphone
+// gives 0 and false.
+
+[global, bind = typed_gml]
+enum BreathError : int32
+{
+    Ok = 0,
+    NotRunning = -1,         // breath_start first
+    NoPermission = -2,       // the player said no, or was not asked yet
+    NoMicrophone = -3,
+    InvalidArgument = -4,
+    Busy = -5,               // a calibration is running
+    Unsupported = -6,        // not on this platform
+    Failed = -7              // breath_last_error has the system's words
+}
+
+// What can be heard. Each one can be switched off: that saves work and false alarms
+[global, bind = typed_gml]
+enum BreathDetector : int32
+{
+    Blow = 0,
+    Clap = 1,
+    Voice = 2,
+    Sonar = 3                // off until the game switches it on: the speakers play a very high, quiet tone
+}
+
+[global, bind = typed_gml]
+enum BreathEventType : int32
+{
+    Started = 0,             // the microphone runs. name = its name
+    Stopped = 1,
+    Failed = 2,              // it could not start, or went away for good. name = why
+    Calibrated = 3,          // value 1 = it worked, 0 = it did not, name = why. count = BreathCalibration
+    BlowStart = 4,           // value = strength 0 to 1
+    BlowEnd = 5,             // value = the strongest it was, duration = seconds
+    Clap = 6,                // value = strength, count = which clap of this row: 1, 2...
+    ClapsEnd = 7,            // no more claps in this row. count = how many, value = tempo in claps a minute, name = the pattern or ""
+    ClapPattern = 8,         // a pattern of breath_clap_pattern_add. name; value = steps of the pattern a minute
+    VoiceStart = 9,          // value = pitch in Hz
+    VoiceEnd = 10,           // value = the last pitch, duration = seconds
+    Vowel = 11,              // another vowel: vowel; value = how sure, 0 to 1
+    SonarReady = 12,         // this device can do it. value = how clear the tone is, in dB
+    SonarUnavailable = 13,   // the microphone does not hear the tone: headphones, a quiet speaker, a filter. name = why
+    HandNear = 14,           // a hand came nearer. value = cm a second
+    HandAway = 15            // a hand moved away. value = cm a second
+}
+
+[global, bind = typed_gml]
+enum BreathVowel : int32
+{
+    None = -1,
+    A = 0,                   // father
+    E = 1,                   // bed, café
+    I = 2,                   // see
+    O = 3,                   // go, law
+    U = 4                    // too
+}
+
+// Numbers that move smoothly: breath_axis
+[global, bind = typed_gml]
+enum BreathAxis : int32
+{
+    Blow = 0,                // 0 to 1
+    Loudness = 1,            // of the voice, 0 to 1
+    Pitch = 2,               // -1 low to 1 high, around the player's own middle (BreathOption.PitchCenter, PitchRange)
+    VowelX = 3,              // -1 = o, u; 1 = e, i. 0 = a, or silence
+    VowelY = 4,              // -1 = i, u (mouth closed); 1 = a (mouth open)
+    Hand = 5,                // the sonar's slider: up to 1 when a hand comes near, down to -1 when it goes away, slowly back to 0
+    HandSpeed = 6,           // cm a second, above 0 = nearer
+    Level = 7                // everything the microphone hears, 0 (-60 dB) to 1 (0 dB): for a meter
+}
+
+[global, bind = typed_gml]
+enum BreathCalibration : int32
+{
+    Room = 1,
+    Vowel = 2,
+    Blow = 3
+}
+
+[global, bind = typed_gml]
+enum BreathOption : int32
+{
+    SensitivityBlow = 0,     // 0 to 1, default 0.5: higher hears more, also more that is none
+    SensitivityClap = 1,
+    SensitivityVoice = 2,
+    SensitivitySonar = 3,
+    BlowMinTime = 4,         // seconds of blowing until BlowStart. Default 0.15; below 0.1 a "p" or an "f" can count
+    BlowFull = 5,            // how loud strength 1 is, in dB. Default -14. breath_calibrate_blow finds it
+    ClapGap = 6,             // seconds without a clap that end the row. Default 0.6
+    VoiceMinTime = 7,        // seconds. Default 0.06
+    VowelHold = 8,           // seconds a vowel lasts before its event. Default 0.06
+    PitchCenter = 9,         // Hz in the middle of the pitch axis. Default 0 = learnt from the player
+    PitchRange = 10,         // semitones from the middle to each end. Default 7
+    Smoothing = 11,          // 0 quick to 1 smooth, all axes. Default 0.5
+    SonarVolume = 12,        // 0 to 0.3 of the full volume. Default 0.2. More is not possible, for the ears
+    SonarFrequency = 13,     // Hz, 17000 to 20000. Default 18400: it uses this one and the ones 800 and 1600 above
+    SonarRange = 14,         // cm of movement for the whole slider. Default 12
+    InputGain = 15           // the microphone louder or quieter, 0 to 20. Default 1
+}
+
+[global, bind = typed_gml]
+enum BreathPermission : int32
+{
+    Unknown = 0,             // not asked yet
+    Granted = 1,
+    Denied = 2
+}
+
+// Where the sound comes from
+[global, bind = typed_gml]
+enum BreathSource : int32
+{
+    Microphone = 0,
+    Feed = 1,                // breath_feed: samples the game has, from another extension or a recording
+    Simulation = 2           // breath_simulate: made-up sounds in a made-up room, for tests and for working on a game without noise
+}
+
+[global, bind = typed_gml]
+enum BreathFormat : int32
+{
+    Int16 = 0,
+    Float32 = 1
+}
+
+// breath_simulate
+[global, bind = typed_gml]
+enum BreathSound : int32
+{
+    Quiet = 0,
+    Blow = 1,
+    Clap = 2,                // pitch = claps a minute for seconds above 0.2
+    Sing = 3,                // vowel, pitch
+    Talk = 4,
+    Wind = 5,
+    Music = 6,
+    Shh = 7,
+    Knock = 8,
+    Click = 9,
+    Fan = 10,
+    Applause = 11,
+    HandNear = 12,           // a hand comes from 30 cm to 8 cm
+    HandAway = 13
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------------------------------------------------
+
+// breath_start. Leave out what you don't need
+[global]
+class `[[BreathOptions]]` prototype Object
+{
+    // Default true, true, true, false
+    [field, type_hint = `bool?`]
+    property blow : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property claps : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property voice : gmval { get; set; }
+    [field, type_hint = `bool?`]
+    property sonar : gmval { get; set; }
+    // Default Microphone
+    [field, type_hint = `BreathSource?`]
+    property source : gmval { get; set; }
+    // A name of breath_device_name. Default: the system's microphone
+    [field, type_hint = `string?`]
+    property device : gmval { get; set; }
+    // Listen to what the speakers play, so that the game's own sound is no blow, clap or voice. Windows, Linux with PulseAudio or
+    // PipeWire; HTML5: the browser's echo cancellation. Elsewhere use breath_ignore and calibrate with the music on. Default true
+    [field, type_hint = `bool?`]
+    property game_sound : gmval { get; set; }
+}
+
+[global]
+class `[[BreathEvent]]` prototype Object
+{
+    [field, type_hint = `BreathEventType`]
+    property type : gmval { get; set; }
+    [field] property value : real { get; set; }
+    [field] property duration : real { get; set; }          // seconds
+    [field] property count : int32 { get; set; }
+    [field] property vowel : int32 { get; set; }            // BreathVowel
+    [field] property name : string { get; set; }
+    [field] property time : real { get; set; }              // seconds of sound since breath_start, for rhythm games: when it happened
+    [field] property age : real { get; set; }               // how many seconds before this event that was
+}
+
+[global]
+class `[[BreathBlow]]` prototype Object
+{
+    [field] property active : bool { get; set; }
+    [field] property strength : real { get; set; }          // 0 to 1
+    [field] property time : real { get; set; }              // seconds of this blow
+    [field] property wind : real { get; set; }              // 0 to 1: wind is on the microphone, blows are hard to tell
+}
+
+[global]
+class `[[BreathClaps]]` prototype Object
+{
+    [field] property count : int32 { get; set; }            // in this row so far
+    [field] property total : int32 { get; set; }            // since breath_start
+    [field] property strength : real { get; set; }          // of the last one
+    [field] property tempo : real { get; set; }             // claps a minute, from the last gaps. 0 = only one so far
+    [field] property since : real { get; set; }             // seconds since the last one, -1 = none yet
+}
+
+[global]
+class `[[BreathVoice]]` prototype Object
+{
+    [field] property active : bool { get; set; }
+    [field] property pitch : real { get; set; }             // Hz, 0 = no voice
+    [field] property note : real { get; set; }              // the same as a MIDI note with its fraction: 60 = middle C
+    [field] property pitch_axis : real { get; set; }        // BreathAxis.Pitch
+    [field] property loudness : real { get; set; }
+    [field] property vowel : int32 { get; set; }            // BreathVowel
+    [field] property sure : real { get; set; }              // 0 to 1
+    [field] property steady : bool { get; set; }            // the same vowel for 0.3 s
+    [field] property x : real { get; set; }                 // BreathAxis.VowelX, VowelY
+    [field] property y : real { get; set; }
+    [field] property time : real { get; set; }              // seconds of this voice
+    [field] property a : real { get; set; }                 // how much it is like each vowel, together 1
+    [field] property e : real { get; set; }
+    [field] property i : real { get; set; }
+    [field] property o : real { get; set; }
+    [field] property u : real { get; set; }
+}
+
+[global]
+class `[[BreathHand]]` prototype Object
+{
+    [field] property ready : bool { get; set; }             // the sonar works here
+    [field] property unavailable : bool { get; set; }       // it does not
+    [field] property moving : bool { get; set; }
+    [field] property speed : real { get; set; }             // cm a second, above 0 = nearer
+    [field] property travel : real { get; set; }            // cm of this movement
+    [field] property position : real { get; set; }          // BreathAxis.Hand
+    [field] property signal : real { get; set; }            // how clear the tone is, in dB; from about 26 it works
+}
+
+[global]
+class `[[BreathInfo]]` prototype Object
+{
+    [field] property running : bool { get; set; }
+    [field] property source : int32 { get; set; }           // BreathSource
+    [field] property device : string { get; set; }
+    [field] property rate : int32 { get; set; }             // samples a second the microphone gives
+    [field] property time : real { get; set; }              // seconds of sound so far
+    [field] property level : real { get; set; }             // dB, -120 to 0
+    [field] property noise : real { get; set; }             // the room, dB
+    [field] property echo : real { get; set; }              // the game's own sound in the microphone, dB. -120 = none, or unknown
+    [field] property game_sound : bool { get; set; }        // it can be told from the player's
+    [field] property clipping : bool { get; set; }          // too loud for the microphone
+    [field] property ready : bool { get; set; }             // it knows the room: 0.35 s after the start
+    [field] property ignoring : bool { get; set; }
+    [field] property calibrating : bool { get; set; }
+    [field] property load : real { get; set; }              // part of one processor core it needs, 0 to 1
+    [field] property lost : int32 { get; set; }             // samples thrown away because the device was too slow
+}
+
+// breath_simulate. Leave out what you don't need
+[global]
+class `[[BreathSimulated]]` prototype Object
+{
+    [field, type_hint = `BreathSound`]
+    property sound : gmval { get; set; }
+    // Default 1 (a single clap: leave it out)
+    [field, type_hint = `real?`]
+    property seconds : gmval { get; set; }
+    // 0 to 1. Default 0.6
+    [field, type_hint = `real?`]
+    property strength : gmval { get; set; }
+    // Hz of the voice, or claps a minute. Default: what is usual
+    [field, type_hint = `real?`]
+    property pitch : gmval { get; set; }
+    // Default A
+    [field, type_hint = `BreathVowel?`]
+    property vowel : gmval { get; set; }
+    // The voice: 1 a man, 1.17 a woman, 1.35 a child. Default 1
+    [field, type_hint = `real?`]
+    property mouth : gmval { get; set; }
+    // It comes out of the game's speakers, not from the player. Default false
+    [field, type_hint = `bool?`]
+    property speakers : gmval { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Start and end
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+function breath_get_version() : string;
+
+// Did the player allow the microphone? A BreathPermission. Asks nobody
+[global, bind = typed_gml]
+function breath_permission() : int32;
+
+// Asks the player, where the system asks at all (Android, iOS, macOS, HTML5). callback(granted)
+[global, bind = typed_gml]
+function breath_request_permission([type_hint = `func?`] callback : gmval) : int32;
+
+// Opens the microphone, in the background: the events Started or Failed tell how it went. callback(BreathEvent) gets all events.
+// Asks for the permission when that was not done. Calling it again starts anew; calibration, options and patterns stay
+[global, bind = typed_gml]
+function breath_start([type_hint = `BreathOptions?`] options : gmval, [type_hint = `func?`] callback : gmval) : int32;
+
+[global, bind = typed_gml]
+function breath_stop() : int32;
+
+[global, bind = typed_gml]
+function breath_is_running() : bool;
+
+[global, finish_fn, bind = typed_gml]
+function breath_shutdown() : unit;
+
+// Why the last call failed, "" if it worked
+[global, bind = typed_gml]
+function breath_last_error() : string;
+
+// Microphones to choose from. On HTML5 the names are only known once the player allowed the microphone
+[global, bind = typed_gml]
+function breath_device_count() : int32;
+
+[global, bind = typed_gml]
+function breath_device_name(index : int32) : string;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------------------------------------
+
+// These stay when the microphone stops
+[global, bind = typed_gml]
+function breath_enable(detector : int32, on : bool) : int32;
+
+[global, bind = typed_gml]
+function breath_is_enabled(detector : int32) : bool;
+
+[global, bind = typed_gml]
+function breath_set_option(option : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function breath_get_option(option : int32) : real;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+function breath_axis(axis : int32) : real;
+
+[global, bind = typed_gml, type_hint = `BreathBlow`]
+function breath_get_blow() : gmval;
+
+[global, bind = typed_gml, type_hint = `BreathClaps`]
+function breath_get_claps() : gmval;
+
+[global, bind = typed_gml, type_hint = `BreathVoice`]
+function breath_get_voice() : gmval;
+
+[global, bind = typed_gml, type_hint = `BreathHand`]
+function breath_get_hand() : gmval;
+
+[global, bind = typed_gml, type_hint = `BreathInfo`]
+function breath_get_info() : gmval;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Room and player
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Learns the room's noise, with the game's music on if it has some and the player quiet. 1 to 5 seconds; the event is Calibrated
+[global, bind = typed_gml]
+function breath_calibrate(seconds : real) : int32;
+
+// The player sings this vowel: after that it is where the player makes it. Best all five. The event is Calibrated
+[global, bind = typed_gml]
+function breath_calibrate_vowel(vowel : int32, seconds : real) : int32;
+
+// The player blows as hard as they like to: that is strength 1 from then on. The event is Calibrated
+[global, bind = typed_gml]
+function breath_calibrate_blow(seconds : real) : int32;
+
+[global, bind = typed_gml]
+function breath_calibrate_cancel() : int32;
+
+// What was learnt, as text to keep in a save file: some numbers, no sound. "" = nothing learnt yet
+[global, bind = typed_gml]
+function breath_calibration_save() : string;
+
+[global, bind = typed_gml]
+function breath_calibration_load(text : string) : int32;
+
+[global, bind = typed_gml]
+function breath_calibration_reset() : int32;
+
+// No events for a moment: for a loud effect the game plays, where it can't hear its own sound. 0 = listen again now
+[global, bind = typed_gml]
+function breath_ignore(seconds : real) : int32;
+
+// x = a clap, . = a step without one: "x.x.xxx". The speed doesn't matter. "xx" is a double clap
+[global, bind = typed_gml]
+function breath_clap_pattern_add(name : string, pattern : string) : int32;
+
+[global, bind = typed_gml]
+function breath_clap_pattern_remove(name : string) : bool;
+
+[global, bind = typed_gml]
+function breath_clap_pattern_clear() : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Sound from elsewhere
+// ---------------------------------------------------------------------------------------------------------------------
+
+// BreathSource.Feed: one channel of samples, from a buffer. offset in bytes. Returns how many samples it took, or a BreathError.
+// For GMMicrophone's mic_pcm_next: BreathFormat.Int16, 48000
+[global, bind = typed_gml]
+function breath_feed([type_hint = buffer] samples : gmval, offset : int32, count : int32, rate : int32, format : int32) : int32;
+
+// BreathSource.Feed: what the speakers play at the same time, as many samples as the breath_feed after it
+[global, bind = typed_gml]
+function breath_feed_reference([type_hint = buffer] samples : gmval, offset : int32, count : int32, rate : int32, format : int32) : int32;
+
+// BreathSource.Simulation: made-up sounds, one after the other, at the speed of real ones
+[global, bind = typed_gml]
+function breath_simulate([type_hint = `BreathSimulated`] sound : gmval) : int32;
+
+// How loud the made-up room is, in dB (default -70), and whether its device can do the sonar
+[global, bind = typed_gml]
+function breath_simulate_room(noise : real, sonar : bool) : int32;
+
+// Lets that many seconds of the made-up room pass at once, for tests; returns when they have. From the first call on, the room's
+// time passes only here, until breath_start
+[global, bind = typed_gml]
+function breath_simulate_run(seconds : real) : int32;
+
+// Seconds of made-up or fed sound that wait
+[global, bind = typed_gml]
+function breath_pending() : real;
