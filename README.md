@@ -199,6 +199,11 @@ Also:
 system calls), `host` (microphone, speakers, thread), `native` (extgen's functions). After a change in `spec.gmidl` run
 `tools/mac/extgen.sh`: it runs extgen and puts the patches back. HTML5 is the same C++ as WebAssembly (88 KB gzipped).
 
+## Support
+
+GMBreath is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 
 GMBreath: free to use, also in games you sell. Your game's credits must say "Uses GMBreath by Kaguva Games". See [LICENSE](LICENSE).
