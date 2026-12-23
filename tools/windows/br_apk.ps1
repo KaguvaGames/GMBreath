@@ -1,7 +1,8 @@
-param([string]$Out = "D:\gmbreath_build\android", [switch]$Autotest, [switch]$Open)
+param([string]$Out = "D:\gmbreath_build\android", [switch]$Autotest, [switch]$Open, [switch]$Hand)
 # Builds the GMBreath demo APK on this laptop, from a COPY of the project (never the repo folder).
 #   powershell -ExecutionPolicy Bypass -File tools\windows\br_apk.ps1
 # -Autotest: it tests itself and writes to logcat. -Open: and opens the microphone, for an emulator without one.
+# -Hand: a person first allows the microphone, blows, claps and says aaa (real phones; the emulator only times out).
 # Output: <Out>\gmbreath-demo-debugkey-<yyyyMMdd-HHmm>-<commit>.apk, a release build signed with Android's
 # debug key (install it with: adb install -r <apk>).
 # Toolchain (same as PO_1's tools/build_android.ps1): D:\Android\jdk17, D:\Android\sdk, and D:\Android\gm_user, a
@@ -33,9 +34,9 @@ $opt = "$src\options\android\options_android.yy"
 [IO.File]::WriteAllText($opt, [IO.File]::ReadAllText($opt).Replace('"option_android_arch_x86_64":false', '"option_android_arch_x86_64":true'))
 $kind = 'demo'
 if ($Autotest) {
-    $kind = if ($Open) { 'autotest-open' } else { 'autotest' }
+    $kind = if ($Hand) { 'autotest-hand' } elseif ($Open) { 'autotest-open' } else { 'autotest' }
     $s = "$src\scripts\scr_br_demo\scr_br_demo.gml"
-    [IO.File]::WriteAllText($s, [IO.File]::ReadAllText($s).Replace('DEMO_AUTOTEST false', 'DEMO_AUTOTEST true').Replace('DEMO_OPEN false', $(if ($Open) { 'DEMO_OPEN true' } else { 'DEMO_OPEN false' })))
+    [IO.File]::WriteAllText($s, [IO.File]::ReadAllText($s).Replace('DEMO_AUTOTEST false', 'DEMO_AUTOTEST true').Replace('DEMO_OPEN false', $(if ($Open) { 'DEMO_OPEN true' } else { 'DEMO_OPEN false' })).Replace('DEMO_HAND false', $(if ($Hand) { 'DEMO_HAND true' } else { 'DEMO_HAND false' })))
 }
 $pkg = "com.kaguva.gmbreath"
 

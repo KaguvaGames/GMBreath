@@ -1,10 +1,12 @@
 // The autotest. Made-up sounds go into the same recogniser the microphone uses, and what the extension says is compared with what
-// was put in. Nothing opens a microphone, except with GMBREATH_MIC=1 (tools/linux/run_mic.sh, tools/web/run_web.sh: there it is a file).
+// was put in. Nothing opens a microphone, except with GMBREATH_MIC=1 (tools/linux/run_mic.sh, tools/web/run_web.sh: there it is a file)
+// and with GMBREATH_HAND=1 or DEMO_HAND: then a person is asked first to allow it, blow, clap and sing, with words on the screen.
+// Only numbers are kept: how many events, how strong, how soon. No sound.
 // A part is a list of steps. Between two steps some frames pass, so that the events arrive.
 
 function bt_start()
 {
-    global.bt_state = { passed: 0, failed: 0, lines: [], part: "", index: -1, steps: [], at: 0, frames: 0, done: false, before: 0, bad: 0, time: 0, parts: [], events: [], shared: {}, wait: undefined };
+    global.bt_state = { passed: 0, failed: 0, lines: [], part: "", index: -1, steps: [], at: 0, frames: 0, done: false, before: 0, bad: 0, time: 0, parts: [], events: [], shared: {}, wait: undefined, limit: 3600, say: "" };
     var _p = global.bt_state.parts;
     array_push(_p, ["before the start", bt_before], ["options", bt_options], ["wrong arguments", bt_wrong], ["start and stop", bt_start_stop], ["blowing", bt_blowing]);
     array_push(_p, ["claps", bt_claps], ["clap patterns", bt_patterns], ["vowels", bt_vowels], ["pitch and loudness", bt_pitch], ["false alarms", bt_alarms]);
@@ -12,6 +14,7 @@ function bt_start()
     array_push(_p, ["in real time", bt_live], ["GML tools", bt_tools]);
     if (bt_wants("mic")) array_push(_p, ["a microphone", bt_microphone]);
     if (DEMO_OPEN) array_push(_p, ["opening a microphone", bt_opening]);
+    if (DEMO_HAND || bt_wants("hand")) array_push(_p, ["a person", bt_person]); // last: the made-up rooms before it can't leave events
     var _neighbour = asset_get_index("bt_neighbour"); // only there after tools/with_gmmicrophone.py
     if (_neighbour != -1) array_push(_p, ["beside GMMicrophone", _neighbour]);
     array_push(_p, ["shutdown", bt_shutdown]);
@@ -28,7 +31,7 @@ function bt_step()
         var _w = _t.wait;
         if (!_w())
         {
-            if (_t.frames < 3600) return;
+            if (_t.frames < _t.limit) return;
             bt_ok(false, "this never ended");
         }
         _t.wait = undefined;
@@ -89,7 +92,7 @@ function bt_fresh()
     for (var _i = 0; _i < 4; _i++) breath_enable(_i, _i != BreathDetector.Sonar);
     global.bt_state.events = [];
 }
-function bt_listen(_event) { array_push(global.bt_state.events, _event); }
+function bt_listen(_event) { _event.heard_at = current_time; array_push(global.bt_state.events, _event); }
 /// A made-up room whose time passes only when the test says so
 function bt_open(_options = undefined)
 {
@@ -819,6 +822,121 @@ function bt_opening()
         breath_stop();
     });
     bt_then(function() { bt_same(bt_count(BreathEventType.Stopped), 1, "Stopped"); });
+}
+
+/// A person and a real microphone. Each thing the person is asked to do has 45 s; the permission question has 3 minutes
+function bt_person()
+{
+    var _s = global.bt_state.shared;
+    global.bt_state.limit = 60 * 200;
+    _s.answer = undefined;
+    _s.since = current_time;
+    global.bt_state.say = "The phone asks for the microphone: please answer it";
+    bt_log($"  permission before asking: {breath_permission()}");
+    breath_request_permission(function(_granted) { global.bt_state.shared.answer = _granted; });
+    global.bt_state.wait = function() { return global.bt_state.shared.answer != undefined || current_time - global.bt_state.shared.since > 180000; };
+    bt_then(function()
+    {
+        var _s = global.bt_state.shared;
+        var _said = _s.answer == undefined ? "none in 3 minutes" : string(_s.answer);
+        bt_log($"  answer: {_said} after {round((current_time - _s.since) / 1000)} s, permission {breath_permission()}");
+        _s.allowed = _s.answer == true;
+        if (!_s.allowed)
+        {
+            global.bt_state.say = "No microphone: checking that the game goes on";
+            bt_same(breath_start(undefined, bt_listen), BreathError.Ok, "start without permission is accepted (it fails later, with an event)");
+            global.bt_state.wait = function() { return bt_count(BreathEventType.Failed) > 0 || bt_count(BreathEventType.Started) > 0; };
+            return;
+        }
+        bt_code(breath_start(undefined, bt_listen), BreathError.Ok, "start");
+        global.bt_state.wait = function() { return bt_count(BreathEventType.Failed) + bt_count(BreathEventType.Started) > 0; };
+    });
+    bt_then(function()
+    {
+        var _s = global.bt_state.shared;
+        if (!_s.allowed)
+        {
+            bt_ok(bt_count(BreathEventType.Failed) == 1 && !breath_is_running(), $"without permission: Failed and not running ({bt_last(BreathEventType.Failed).name})");
+            bt_ok(false, "the person allowed the microphone");
+            global.bt_state.say = "";
+            global.bt_state.steps = [];
+            return;
+        }
+        bt_same(bt_count(BreathEventType.Failed), 0, $"opened ({bt_last(BreathEventType.Failed).name})");
+        bt_log($"  microphone: {breath_get_info().device}, {breath_get_info().rate} Hz");
+        global.bt_state.say = "Please be quiet for a moment";
+        bt_code(breath_calibrate(2), BreathError.Ok, "calibrate");
+        global.bt_state.wait = function() { return bt_count(BreathEventType.Calibrated) > 0; };
+    });
+    bt_then(function()
+    {
+        var _i = breath_get_info(), _c = bt_last(BreathEventType.Calibrated);
+        bt_log($"  room: noise {round(_i.noise)} dB, level {round(_i.level)} dB, calibrated {_c.value} {_c.name}, load {string_format(_i.load, 1, 3)}");
+        bt_ok(_c.value == 1, "the room was learnt");
+        bt_person_ask("BLOW on the microphone for 2 seconds", function() { return bt_count(BreathEventType.BlowEnd) > 0; });
+    });
+    bt_then(function()
+    {
+        var _b = bt_last(BreathEventType.BlowStart), _e = bt_last(BreathEventType.BlowEnd);
+        bt_log($"  blow: after {bt_person_time(BreathEventType.BlowStart)} s, strongest {string_format(_e.value, 1, 2)}, {string_format(_e.duration, 1, 2)} s long; {bt_heard()}");
+        bt_ok(bt_count(BreathEventType.BlowStart) >= 1, "a blow was heard");
+        bt_person_ask("CLAP twice", function() { return bt_count(BreathEventType.ClapsEnd) > 0 && bt_last(BreathEventType.ClapsEnd).count >= 2; });
+    });
+    bt_then(function()
+    {
+        var _e = bt_last(BreathEventType.ClapsEnd);
+        bt_log($"  claps: after {bt_person_time(BreathEventType.Clap)} s, rows {bt_count(BreathEventType.ClapsEnd)}, the last of {_e.count} at {round(_e.value)} a minute; {bt_heard()}");
+        bt_ok(_e.count >= 2, "two claps in a row were heard");
+        // numbers only: when each clap came (s after the one before), how strong, and which of its row
+        var _l = "", _p = -1, _v = global.bt_state.events;
+        for (var _i = 0; _i < array_length(_v) && _i < 400; _i++)
+            if (_v[_i].type == BreathEventType.Clap)
+            {
+                var _w = _v[_i].heard_at - _v[_i].age * 1000;
+                _l += $" {_p < 0 ? "-" : string_format((_w - _p) / 1000, 1, 2)}s/{string_format(_v[_i].value, 1, 2)}/#{_v[_i].count}";
+                _p = _w;
+            }
+        bt_log($"  each clap (gap/strength/#):{_l}");
+        bt_person_ask("Say \"aaaa\" for 2 seconds", function() { return bt_person_vowels()[0] > 0 && bt_count(BreathEventType.VoiceEnd) > 0; });
+    });
+    bt_then(function()
+    {
+        var _v = bt_person_vowels();
+        bt_log($"  voice: after {bt_person_time(BreathEventType.VoiceStart)} s, pitch {round(bt_last(BreathEventType.VoiceStart).value)} Hz, vowels a {_v[0]}, e {_v[1]}, i {_v[2]}, o {_v[3]}, u {_v[4]}; {bt_heard()}");
+        bt_ok(_v[0] > 0, "an a was heard");
+        global.bt_state.say = "Thank you! Now quiet for 5 seconds";
+        bt_forget();
+        global.bt_state.shared.since = current_time;
+        global.bt_state.wait = function() { return current_time - global.bt_state.shared.since > 5000; };
+    });
+    bt_then(function()
+    {
+        bt_log($"  5 quiet seconds: {bt_heard()}");
+        global.bt_state.say = "";
+        breath_stop();
+    });
+}
+function bt_person_ask(_text, _done)
+{
+    var _s = global.bt_state.shared;
+    global.bt_state.say = _text;
+    bt_forget();
+    _s.since = current_time;
+    _s.done = _done;
+    global.bt_state.wait = function() { var _s = global.bt_state.shared; return _s.done() || current_time - _s.since > 45000; };
+}
+/// Seconds from the words on the screen to the first such event, -1 = none
+function bt_person_time(_type)
+{
+    var _e = global.bt_state.events;
+    for (var _i = 0; _i < array_length(_e); _i++) if (_e[_i].type == _type) return string_format((_e[_i].heard_at - global.bt_state.shared.since) / 1000, 1, 1);
+    return -1;
+}
+function bt_person_vowels()
+{
+    var _n = [0, 0, 0, 0, 0], _e = global.bt_state.events;
+    for (var _i = 0; _i < array_length(_e); _i++) if (_e[_i].type == BreathEventType.Vowel && _e[_i].vowel >= 0) _n[_e[_i].vowel]++;
+    return _n;
 }
 
 function bt_shutdown()

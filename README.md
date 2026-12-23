@@ -172,10 +172,32 @@ On 2026-12-13, with runtime 2024.14.4.268. The autotest runs in the game and fee
 | Linux x64 (Ubuntu 24.04) | 734 of 734 | a virtual PipeWire microphone that plays a file: 748 of 748 |
 | HTML5 (headless Edge) | 734 of 734 | the browser's fake microphone that plays a file: 748 of 748 |
 | Android (emulator, Android 15, arm64) | 734 of 734 | opens, and gives sound as fast as the time: 740 of 740. The emulator hears only silence |
-| iOS (simulator) | 734 of 734 | never opened in a test. The iPhone app is built and linked, **not run on an iPhone yet** |
+| iOS (simulator) | 734 of 734 | never opened in a test |
+| **iPhone 13**, 2026-12-22 | 734 of 734 | **a person, the real microphone: 740 of 741.** Two claps in a row failed. See below |
+| **Pixel 9**, 2026-12-22 | 734 of 734 | **a person, the real microphone: 741 of 741.** See below |
 
 The higher numbers are the same autotest plus the microphone's part. The file has a blow, two claps and a sung "a" every 6 s. The
 sonar answered `SonarUnavailable` on both virtual microphones, as it should: they can't hear the speakers.
+
+**By a person on a real phone** (2026-12-22, the demo's `-Hand` autotest, `tools/windows/br_apk.ps1 -Autotest -Hand`). The app asked
+for the microphone and a person tapped Allow. The words on the screen then asked them to be quiet for 2 s, blow, clap twice and say "aaaa":
+
+| | Pixel 9 | iPhone 13 |
+|---|---|---|
+| Room | noise -63 dB, calibrated | noise -67 dB, calibrated |
+| Blow | heard 10 s after the words, 1.0 s long, strength 0.36 | heard 4 s after the words, 2.3 s long, strength 0.50 |
+| Two claps | heard as one row of 2, at 182 a minute | **failed:** 9 claps heard, each as a row of its own, never 2 in a row |
+| "aaaa" | heard as a voice at 109 Hz and as the vowel a | heard as a voice at 101 Hz and as the vowel a |
+| 5 quiet seconds | nothing heard | 2 claps heard |
+
+**iOS needs the audio session's Measurement mode**, which turns off the system's gain control and noise reduction. In the first iPhone
+run, in Default mode, the quiet room read -48 dB and no blow was heard; GMBreath now sets Measurement mode when it opens the session.
+The game's own sound may be a little quieter on an iPhone while the microphone is open. **Why two claps don't make a row on the iPhone
+is not known yet:** either the second clap is missed or the gap reads over the 0.6 s limit. The test now logs each clap's gap and
+strength; a third run that would show it got no answer to the permission question.
+
+Only numbers were kept: no sound was saved, nothing was sent, nothing played. One try each, by one person in one room. The sonar was
+**not tried** (it plays sound). A "Don't allow" was checked in a browser only: the game gets a `Failed` event and goes on.
 
 Also:
 
@@ -187,9 +209,9 @@ Also:
 
 **Not tested:**
 
-- **Real people, rooms and microphones.** The levels are set for sounds that were made up from how such sounds are described.
+- **More than one person, room and phone.** The levels are set for sounds that were made up from how such sounds are described; one person's blow, claps and "a" passed on a Pixel 9.
 - **The sonar on any real device.**
-- Any iPhone or Android phone. The permission question on a real device.
+- Other phones, and other people and rooms than one try each. Double claps on an iPhone (they fail).
 - Unplugging the microphone, a phone call, or going to the background while it listens.
 - Other browsers than Edge, and any browser on a phone.
 

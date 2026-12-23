@@ -22,8 +22,8 @@ const profile = path.join(out, "profile_" + Date.now());
 const edge = spawn("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", [
   "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--no-first-run",
   "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio", "--window-size=1280,720",
-  // MIC=<48 kHz wav>: the browser's own fake microphone plays that file over and over; a real one is never opened
-  ...(process.env.MIC ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${process.env.MIC}`] : []), "about:blank"],
+  // MIC=<48 kHz wav>: the browser's own fake microphone plays that file over and over; a real one is never opened. DENY=1: the browser answers no
+  ...(process.env.MIC ? ["--use-fake-device-for-media-stream", process.env.DENY ? "--deny-permission-prompts" : "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${process.env.MIC}`] : []), "about:blank"],
   { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const logs = [];

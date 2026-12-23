@@ -6,6 +6,7 @@
 #macro DEMO_H 720
 #macro DEMO_AUTOTEST false // the Android and iOS scripts turn it on: there are no environment variables
 #macro Autotest:DEMO_AUTOTEST true // the configuration Autotest does too
+#macro DEMO_HAND false // br_apk.ps1 -Hand: a person allows the microphone, blows, claps and sings, after the other parts (GMBREATH_HAND=1 elsewhere)
 #macro DEMO_OPEN false // br_apk.ps1 -Open: the autotest also opens the microphone, for the emulator
 #macro DEMO_BACK #141a22
 #macro DEMO_LINE #3a4a5c

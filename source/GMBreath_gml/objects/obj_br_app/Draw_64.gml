@@ -33,4 +33,10 @@ if (page == 4)
     var _t = global.bt_state, _n = array_length(_t.lines);
     demo_text(24, 66, $"{_t.passed} passed, {_t.failed} failed{_t.done ? "" : ", testing " + _t.part}", _t.failed == 0 ? DEMO_GOOD : #e07a5f, 1.4);
     for (var _i = max(0, _n - 28); _i < _n; _i++) demo_text(24, 96 + (_i - max(0, _n - 28)) * 22, _t.lines[_i]);
+    if (_t.say != "") // a person is asked to do something: big enough for a phone at arm's length
+    {
+        demo_box(80, 250, DEMO_W - 160, 200, #2f6f8f);
+        demo_text(DEMO_W / 2, 305, _t.say, c_white, 2.2, fa_center);
+        demo_meter(DEMO_W / 2 - 150, 400, 260, "heard", breath_axis(BreathAxis.Level), DEMO_GOOD);
+    }
 }

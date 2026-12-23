@@ -45,7 +45,7 @@ void platformSession(bool on)
         options = s.categoryOptions;
         NSError* e = nil;
         [s setCategory:AVAudioSessionCategoryPlayAndRecord
-                  mode:AVAudioSessionModeDefault
+                  mode:AVAudioSessionModeMeasurement // no gain control or noise reduction: in Default mode a real iPhone 13 missed every blow and every second clap (2026-12-22)
                options:AVAudioSessionCategoryOptionMixWithOthers | AVAudioSessionCategoryOptionDefaultToSpeaker | AVAudioSessionCategoryOptionAllowBluetoothA2DP
                  error:&e];
         [s setPreferredSampleRate:48000 error:nil];
