@@ -24,6 +24,7 @@ struct Made
     int vowel = 0;
     double mouth = 1;       // 1 a man, 1.17 a woman, 1.35 a child
     double hall = 0;        // claps: 0 a room with carpet, 1 a bare one that rings for half a second
+    bool close = false;     // claps: right beside a phone, one short burst and little room (as a real iPhone 13 heard them)
     bool speakers = false;  // it comes out of the speakers: the reference hears it first, the microphone its echo
 };
 

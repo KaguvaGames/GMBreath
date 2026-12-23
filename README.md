@@ -122,7 +122,8 @@ microphone that both work up there, close to the player.
   and effects it counted about 16 blows and 4 to 8 claps that were none; six synthetic voices reading text gave 1 blow, no claps.
 - Cheering of a crowd sounds like blowing. Music from another device can trigger claps and vowels.
 - A clap right on a loud drum beat can be lost. So can a clap so near and loud that it overdrives the microphone in a bare, ringing room.
-- A knock on the table sounds much like a clap, and clicks can come close.
+- A knock on the table sounds much like a clap, and clicks can come close. A clap right beside a phone is nearly as short as a key
+  click; what tells them apart is the room ringing after it. A real keyboard in a real room was never tried.
 - Vowels: about 82% right on voices it doesn't know, without calibration. Very high singing is less sure. "e" and "i", "o" and
   "u" are the pairs that get mixed up.
 
@@ -173,8 +174,11 @@ On 2026-12-13, with runtime 2024.14.4.268. The autotest runs in the game and fee
 | HTML5 (headless Edge) | 734 of 734 | the browser's fake microphone that plays a file: 748 of 748 |
 | Android (emulator, Android 15, arm64) | 734 of 734 | opens, and gives sound as fast as the time: 740 of 740. The emulator hears only silence |
 | iOS (simulator) | 734 of 734 | never opened in a test |
-| **iPhone 13**, 2026-12-22 | 734 of 734 | **a person, the real microphone: 740 of 741.** Two claps in a row failed. See below |
+| **iPhone 13**, 2026-12-22/23 | 734 of 734 | **a person, the real microphone:** blow, claps and "aaaa" heard (claps after a fix, see below) |
 | **Pixel 9**, 2026-12-22 | 734 of 734 | **a person, the real microphone: 741 of 741.** See below |
+
+After the clap fix (2026-12-23) the autotest ran again on Windows, macOS and HTML5: 734 of 734 each. The Linux, Android and iOS
+libraries were rebuilt with it but their autotests not run again (the recogniser is the same C++ everywhere).
 
 The higher numbers are the same autotest plus the microphone's part. The file has a blow, two claps and a sung "a" every 6 s. The
 sonar answered `SonarUnavailable` on both virtual microphones, as it should: they can't hear the speakers.
@@ -186,15 +190,18 @@ for the microphone and a person tapped Allow. The words on the screen then asked
 |---|---|---|
 | Room | noise -63 dB, calibrated | noise -67 dB, calibrated |
 | Blow | heard 10 s after the words, 1.0 s long, strength 0.36 | heard 4 s after the words, 2.3 s long, strength 0.50 |
-| Two claps | heard as one row of 2, at 182 a minute | **failed:** 9 claps heard, each as a row of its own, never 2 in a row |
+| Two claps | heard as one row of 2, at 182 a minute | before the fix: one clap of each pair. After it: every clap, about 75, and the pairs in rows |
 | "aaaa" | heard as a voice at 109 Hz and as the vowel a | heard as a voice at 101 Hz and as the vowel a |
 | 5 quiet seconds | nothing heard | 2 claps heard |
 
 **iOS needs the audio session's Measurement mode**, which turns off the system's gain control and noise reduction. In the first iPhone
 run, in Default mode, the quiet room read -48 dB and no blow was heard; GMBreath now sets Measurement mode when it opens the session.
-The game's own sound may be a little quieter on an iPhone while the microphone is open. **Two claps don't make a row on the iPhone because
-the second clap is not heard:** in a later run the person clapped quick pairs and the claps heard were 1.1 to 11 s apart, one per
-pair. Why the recogniser drops it there (and not on the Pixel or in the tests) is not known yet.
+The game's own sound may be a little quieter on an iPhone while the microphone is open. **Claps beside an iPhone are very short**: 1 to 6 dB of
+energy over 30 ms, and the recogniser took anything under 5 for a key click, so most claps were lost (one per pair got through). They
+are not clicks: 60 ms later the room still rang 28 to 40 dB down, where a key leaves nothing (over 44) and a "p" in speech goes on (under 25).
+Since 2026-12-23 a short bang is a clap when its room rings so. With the fix, a person clapped quick pairs for a minute on the iPhone 13:
+every clap was heard (one quiet one was refused as dull), and the pairs made rows. The tests now have a made-up clap beside a phone, shaped
+like the real ones.
 
 Only numbers were kept: no sound was saved, nothing was sent, nothing played. One try each, by one person in one room. The sonar was
 **not tried** (it plays sound). A "Don't allow" was checked in a browser only: the game gets a `Failed` event and goes on.
@@ -203,7 +210,7 @@ Also:
 
 - With GMMicrophone in the same game on Linux: 754 of 754, twice, with the final code. An earlier run failed: GMMicrophone's sound came at about
   half speed, also while GMBreath had no microphone open. The cause was not found; several test microphones were left over then.
-- The recogniser alone: 367 of 367 checks (`tools/mac/core_test.sh`).
+- The recogniser alone: 371 of 371 checks (`tools/mac/core_test.sh`).
 - 5 music tracks and 2 crowd sounds, as if from the game's own speakers, with the speakers' sound known: no blow, clap or voice.
 - Cost: about 1% of one core of an Apple M1 with everything on, 11 to 12% in a browser on the test laptop.
 
@@ -211,7 +218,7 @@ Also:
 
 - **More than one person, room and phone.** The levels are set for sounds that were made up from how such sounds are described; one person's blow, claps and "a" passed on a Pixel 9.
 - **The sonar on any real device.**
-- Other phones, and other people and rooms than one try each. Double claps on an iPhone (they fail).
+- Other phones, and other people and rooms than one try each. The Pixel 9 was not tried again after the clap fix.
 - Unplugging the microphone, a phone call, or going to the background while it listens.
 - Other browsers than Edge, and any browser on a phone.
 

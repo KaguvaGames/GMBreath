@@ -154,6 +154,26 @@ static void claps()
             }
             check(heard >= 39, "claps in a room that rings " + std::to_string(hall) + ", " + std::to_string(strength) + ": " + std::to_string(heard) + " of 40");
         }
+    for (double strength : {0.45, 0.6, 0.8, 1.0}) // right beside a phone: one short burst (a real iPhone 13 missed most of them)
+    {
+        int ones = 0, pairs = 0;
+        for (std::uint32_t seed = 1; seed <= 20; ++seed)
+        {
+            Run r;
+            r.seed = seed * 13;
+            Made m = made(kClapping, 0.3, strength, 60); // one clap, and the room after it
+            m.close = true;
+            r.play(m);
+            ones += r.count(kClapHeard) == 1;
+            Run q;
+            q.seed = seed * 17;
+            m = made(kClapping, 0.3, strength, 300); // two claps 0.2 s apart
+            m.close = true;
+            q.play(m);
+            pairs += q.count(kClapsEnd) == 1 && q.last(kClapsEnd)->count == 2;
+        }
+        check(ones >= 19 && pairs >= 19, "claps beside a phone " + std::to_string(strength) + ": " + std::to_string(ones) + " single, " + std::to_string(pairs) + " pairs of 20");
+    }
     for (double tempo : {90.0, 120.0, 180.0, 300.0})
     {
         Run r;

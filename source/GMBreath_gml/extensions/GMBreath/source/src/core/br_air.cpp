@@ -94,7 +94,7 @@ void level(std::vector<float>& x, double rms)
         v = static_cast<float>(std::tanh(v * k));
 }
 
-void clapAt(std::vector<float>& x, std::size_t from, double loud, double hall, Random& r)
+void clapAt(std::vector<float>& x, std::size_t from, double loud, double hall, Random& r, bool close = false)
 {
     Reson a, b;
     a.tune(1100 + 900 * r.next(), 900);
@@ -105,11 +105,11 @@ void clapAt(std::vector<float>& x, std::size_t from, double loud, double hall, R
     {
         const double t = static_cast<double>(i) / kRate;
         double e = std::exp(-t / fast);
-        if (t > second)
+        if (t > second && !close)
             e += 0.7 * std::exp(-(t - second) / fast);
-        if (t > third)
+        if (t > third && !close)
             e += 0.8 * std::exp(-(t - third) / fast);
-        e += (0.055 + 0.065 * hall) * std::exp(-t / room);
+        e += (close ? 0.07 : 0.055 + 0.065 * hall) * std::exp(-t / room);
         const double n = r.bell() * e * std::min(1.0, t / 0.0002);
         x[from + i] += static_cast<float>((a.run(n) * 9 + (b.run(n) - n * 0.1) * 5 + n * 0.35) * loud);
     }
@@ -179,7 +179,7 @@ std::vector<float> makeSound(const Made& m, std::uint32_t seed)
     {
         const double gap = 60 / (m.pitch > 0 ? m.pitch : 120);
         for (double t = 0.02; t < std::max(0.03, m.seconds - 0.05); t += gap)
-            clapAt(x, static_cast<std::size_t>(t * kRate), gain * 9, m.hall, r);
+            clapAt(x, static_cast<std::size_t>(t * kRate), m.close ? gain * 1.5 : gain * 9, m.hall, r, m.close);
         for (float& v : x)
             v = std::tanh(v);
         break;

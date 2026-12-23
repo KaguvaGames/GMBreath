@@ -8,6 +8,11 @@ function bt_start()
 {
     global.bt_state = { passed: 0, failed: 0, lines: [], part: "", index: -1, steps: [], at: 0, frames: 0, done: false, before: 0, bad: 0, time: 0, parts: [], events: [], shared: {}, wait: undefined, limit: 3600, say: "" };
     var _p = global.bt_state.parts;
+    if (bt_wants("claponly")) // GMBREATH_CLAPONLY=1: only a person clapping pairs, about a minute
+    {
+        array_push(_p, ["claps by a person", bt_person_claps], ["shutdown", bt_shutdown]);
+        return;
+    }
     array_push(_p, ["before the start", bt_before], ["options", bt_options], ["wrong arguments", bt_wrong], ["start and stop", bt_start_stop], ["blowing", bt_blowing]);
     array_push(_p, ["claps", bt_claps], ["clap patterns", bt_patterns], ["vowels", bt_vowels], ["pitch and loudness", bt_pitch], ["false alarms", bt_alarms]);
     array_push(_p, ["the game's own sound", bt_speakers], ["calibration", bt_calibration], ["ignore and switches", bt_switches], ["sonar", bt_sonar], ["feeding samples", bt_feeding]);
@@ -916,6 +921,62 @@ function bt_person()
         breath_stop();
     });
 }
+/// Allow, a quiet second, then four times "CLAP twice" (12 s each). Only numbers are logged
+function bt_person_claps()
+{
+    var _s = global.bt_state.shared;
+    global.bt_state.limit = 60 * 200;
+    _s.answer = undefined;
+    _s.since = current_time;
+    _s.round = 0;
+    _s.pairs = 0;
+    global.bt_state.say = "The phone asks for the microphone: please answer it";
+    breath_request_permission(function(_granted) { global.bt_state.shared.answer = _granted; });
+    global.bt_state.wait = function() { return global.bt_state.shared.answer != undefined || current_time - global.bt_state.shared.since > 180000; };
+    bt_then(function()
+    {
+        var _s = global.bt_state.shared;
+        bt_log($"  answer: {_s.answer == undefined ? "none in 3 minutes" : string(_s.answer)} after {round((current_time - _s.since) / 1000)} s");
+        if (_s.answer != true) { bt_ok(false, "the person allowed the microphone"); global.bt_state.say = ""; global.bt_state.steps = []; return; }
+        bt_code(breath_start(undefined, bt_listen), BreathError.Ok, "start");
+        global.bt_state.wait = function() { return bt_count(BreathEventType.Started) + bt_count(BreathEventType.Failed) > 0; };
+    });
+    bt_then(function()
+    {
+        global.bt_state.say = "Please be quiet for a moment";
+        bt_code(breath_calibrate(1), BreathError.Ok, "calibrate");
+        global.bt_state.wait = function() { return bt_count(BreathEventType.Calibrated) + bt_count(BreathEventType.Failed) > 0; };
+    });
+    for (var _r = 0; _r < 4; _r++)
+        bt_then(function()
+        {
+            var _s = global.bt_state.shared;
+            bt_person_claps_log();
+            _s.round++;
+            bt_person_ask($"CLAP twice, quickly ({_s.round} of 4)", function() { return current_time - global.bt_state.shared.since > 12000; });
+        });
+    bt_then(function()
+    {
+        bt_person_claps_log();
+        bt_log($"  rows of 2 or more: {global.bt_state.shared.pairs} of 4");
+        bt_ok(global.bt_state.shared.pairs > 0, "two claps in a row were heard");
+        global.bt_state.say = "";
+        breath_stop();
+    });
+}
+/// The numbers since the last prompt: each clap and row
+function bt_person_claps_log()
+{
+    var _s = global.bt_state.shared, _v = global.bt_state.events;
+    for (var _i = 0; _i < array_length(_v) && _i < 300; _i++)
+    {
+        var _e = _v[_i];
+        if (_e.type == BreathEventType.Clap) bt_log($"  {string_format((_e.heard_at - _s.since) / 1000, 1, 2)} CLAP #{_e.count} strength {string_format(_e.value, 1, 2)}");
+        else if (_e.type == BreathEventType.ClapsEnd) { bt_log($"  ROW of {_e.count}"); if (_e.count >= 2) _s.pairs++; }
+        else if (_e.type == BreathEventType.Calibrated) bt_log($"  room: noise {round(breath_get_info().noise)} dB");
+    }
+}
+
 function bt_person_ask(_text, _done)
 {
     var _s = global.bt_state.shared;

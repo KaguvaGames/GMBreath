@@ -99,7 +99,11 @@ void Engine::judgeClap()
             ++wide;
     }
     const bool isShort = fall <= 58 && db(top) - db(late) > 11 - 5.5f * cut;
-    const bool isClick = db(sum) - db(top) < 5; // 1 ms: a key or a mouse button
+    // 1 ms: a key or a mouse button. A clap right beside a real iPhone was nearly as short (1 to 6 dB over 30 ms; it had to be 5
+    // before), but 60 ms later the room still rang 28 to 40 dB down. A short bang counts only so: keys leave no room (over 44 dB
+    // down), and a "p" or "t" in speech goes on (under 25)
+    const float ring = db(top) - db(late);
+    const bool isClick = db(sum) - db(top) < 1 || (db(sum) - db(top) < 5 && (ring > 44 || ring < 25));
     const bool isBroad = wide >= 8 && db(best) - db(body) < -1.6f;
     const bool isBright = db(body) - db(boom) > 1 && db(body) - db(air) > -5;
     const bool isSpeech = hops_ - lastVoiced_ < 25 && db(body) < db(voicedLevel_) + 8;
