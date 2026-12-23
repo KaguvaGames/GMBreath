@@ -192,9 +192,9 @@ for the microphone and a person tapped Allow. The words on the screen then asked
 
 **iOS needs the audio session's Measurement mode**, which turns off the system's gain control and noise reduction. In the first iPhone
 run, in Default mode, the quiet room read -48 dB and no blow was heard; GMBreath now sets Measurement mode when it opens the session.
-The game's own sound may be a little quieter on an iPhone while the microphone is open. **Why two claps don't make a row on the iPhone
-is not known yet:** either the second clap is missed or the gap reads over the 0.6 s limit. The test now logs each clap's gap and
-strength; a third run that would show it got no answer to the permission question.
+The game's own sound may be a little quieter on an iPhone while the microphone is open. **Two claps don't make a row on the iPhone because
+the second clap is not heard:** in a later run the person clapped quick pairs and the claps heard were 1.1 to 11 s apart, one per
+pair. Why the recogniser drops it there (and not on the Pixel or in the tests) is not known yet.
 
 Only numbers were kept: no sound was saved, nothing was sent, nothing played. One try each, by one person in one room. The sonar was
 **not tried** (it plays sound). A "Don't allow" was checked in a browser only: the game gets a `Failed` event and goes on.
