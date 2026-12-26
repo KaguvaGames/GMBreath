@@ -13,11 +13,24 @@ the device become states to read and events to react to. Functions start with **
 **Nothing is recorded or sent.** The sound is worked out in memory on the device and thrown away at once. No file, no network, no
 speech recognition, no model download. `breath_calibration_save` gives a few numbers as text, never sound.
 
-> **Read this first.** Everything was tested with made-up sounds, with recordings fed as files, and with virtual microphones.
-> **No real person, room, microphone or hand has been tried yet, on any device.** [Tested](#tested) says exactly what was.
+> **Read this first.** Most tests use made-up sounds, recordings fed as files, and virtual microphones. **Only one person has tried it
+> with real microphones, on an iPhone 13 and a Pixel 9;** never on a computer. [Tested](#tested) says exactly what was.
 
 Windows x64, macOS 11 and later (Apple silicon and Intel), Linux x64, Android (arm64-v8a, armeabi-v7a, x86_64), iOS 15 and later,
 HTML5.
+
+## When to use it
+
+**A good choice for:**
+
+- Small games controlled by blowing, clapping or singing, with nothing recorded and nothing sent.
+- Party or toy games where a missed clap or a false blow is part of the fun.
+
+**Better with something else:**
+
+- Understanding spoken words: use GMWhisper, because this one only knows blows, claps, vowels and pitch.
+- Only the loudness of the microphone: GameMaker's own audio_start_recording is enough.
+- Exact or noisy play: use buttons. Crowds sound like blowing, and only one person tried it on two real phones.
 
 ## Start
 
