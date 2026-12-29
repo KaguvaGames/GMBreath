@@ -243,11 +243,11 @@ system calls), `host` (microphone, speakers, thread), `native` (extgen's functio
 
 ## Support
 
-GMBreath is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMBreath is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licence
 
-GMBreath: free to use, also in games you sell. Your game's credits must say "Uses GMBreath by Kaguva Games". See [LICENSE](LICENSE).
+GMBreath: free to use, also in games you sell. Your game's credits must say "Uses GMBreath by Kaguva". See [LICENSE](LICENSE).
 
 [miniaudio](https://miniaud.io) opens the microphone: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
